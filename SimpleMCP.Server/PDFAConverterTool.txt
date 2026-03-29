@@ -1,0 +1,127 @@
+﻿using ModelContextProtocol.Server;
+using ServiceReference1;
+using System;
+using System.ComponentModel;
+using System.IO;
+using System.ServiceModel;
+using System.Threading.Tasks;
+
+namespace SimpleMcp.Server
+{
+    [McpServerToolType]
+    public static class PDFAConverterTool
+    {
+        private static readonly string SERVICE_URL = "http://clavpc:41734/Muhimbi.DocumentConverter.WebService/";
+
+        [McpServerTool(Name = "ConvertToPDFA"), Description("Converts a local file to PDF/A format and saves it in the same directory.")]
+        public static async Task<string> ConvertToPDFA(string filePath)
+        {
+            DocumentConverterServiceClient client = null;
+
+            try
+            {
+                // 1️⃣ Validate local file path
+                if (!File.Exists(filePath))
+                {
+                    return $"Error: File not found at path: {filePath}";
+                }
+
+                string fileName = Path.GetFileName(filePath);
+                byte[] documentData = await File.ReadAllBytesAsync(filePath);
+
+                // 2️⃣ Connect to Muhimbi SOAP Web Service
+                client = OpenService(SERVICE_URL);
+
+                // 3️⃣ Prepare conversion options
+                OpenOptions openOptions = new OpenOptions
+                {
+                    OriginalFileName = fileName,
+                    FileExtension = Path.GetExtension(fileName).TrimStart('.')
+                };
+
+                ConversionSettings conversionSettings = new ConversionSettings
+                {
+                    PDFProfile = PDFProfile.PDF_A2B,
+                    OutputFormatSpecificSettings = new OutputFormatSpecificSettings_PDF
+                    {
+                        PostProcessFile = true,
+                        FastWebView = false,
+                        EmbedAllFonts = true,
+                        SubsetFonts = false
+                    }
+                };
+
+                // 4️⃣ Call the Muhimbi conversion API
+                byte[] convFile = await client.ProcessChangesAsync(documentData, openOptions, conversionSettings);
+
+                // 5️⃣ Build output path (same directory, _PDFA suffix)
+                string directory = Path.GetDirectoryName(filePath);
+                string outputFileName = Path.GetFileNameWithoutExtension(fileName) + "_PDFA.pdf";
+                string outputPath = Path.Combine(directory, outputFileName);
+
+                await File.WriteAllBytesAsync(outputPath, convFile);
+
+                return $"Document converted to PDF/A successfully:\n{outputPath}";
+            }
+            catch (FaultException<WebServiceFaultException> ex)
+            {
+                return $" PDF/A conversion failed: {ex.Detail?.ExceptionType.ToString() ?? ex.Message}";
+            }
+            catch (Exception ex)
+            {
+                return $" Error during conversion: {ex.Message}";
+            }
+            finally
+            {
+                CloseService(client);
+            }
+        }
+
+        // --- SOAP client setup ---
+        private static DocumentConverterServiceClient OpenService(string address)
+        {
+            DocumentConverterServiceClient client = null;
+
+            try
+            {
+                var binding = new BasicHttpBinding
+                {
+                    Security = { Mode = BasicHttpSecurityMode.TransportCredentialOnly },
+                    SendTimeout = TimeSpan.FromMinutes(120),
+                    ReceiveTimeout = TimeSpan.FromMinutes(120),
+                    MaxReceivedMessageSize = 50 * 1024 * 1024,
+                };
+
+                binding.Security.Transport.ClientCredentialType = HttpClientCredentialType.Windows;
+                binding.ReaderQuotas.MaxArrayLength = 50 * 1024 * 1024;
+                binding.ReaderQuotas.MaxStringContentLength = 50 * 1024 * 1024;
+
+                var endpoint = new EndpointAddress(address);
+                client = new DocumentConverterServiceClient(binding, endpoint);
+                client.OpenAsync().GetAwaiter().GetResult();
+
+                return client;
+            }
+            catch
+            {
+                CloseService(client);
+                throw;
+            }
+        }
+
+        private static void CloseService(DocumentConverterServiceClient client)
+        {
+            if (client == null) return;
+
+            try
+            {
+                if (client.State == CommunicationState.Faulted) client.Abort();
+                else client.CloseAsync().GetAwaiter().GetResult();
+            }
+            catch
+            {
+                client.Abort();
+            }
+        }
+    }
+}

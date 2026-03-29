@@ -1,0 +1,52 @@
+# =====================
+# Build output
+# =====================
+bin/
+obj/
+
+# =====================
+# Visual Studio
+# =====================
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.dtbcache.v2
+*.futdcache.v2
+*.vsidx
+*.db
+*.db-shm
+*.db-wal
+DocumentLayout.json
+DocumentLayout.backup.json
+
+# =====================
+# Backup / temp files
+# =====================
+*_Backup.txt
+*_back.txt
+*.Backup.tmp
+*.Copy.csproj
+
+# =====================
+# Generated output
+# =====================
+out.json
+
+# =====================
+# Claude Code (local)
+# =====================
+.claude/
+
+# =====================
+# Blog (not for repo)
+# =====================
+BLOG.md
+
+# =====================
+# OS noise
+# =====================
+Thumbs.db
+.DS_Store
+desktop.ini
